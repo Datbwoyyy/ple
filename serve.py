@@ -32,6 +32,7 @@ import asyncio
 import json
 import os
 import posixpath
+import random
 import re
 import sys
 import types
@@ -67,6 +68,9 @@ MAX_TOOLS = 128
 KEEP_RECENT_RESULTS = 12
 FINISH_MARGIN_SEC = 180
 RETRY_WAITS = (5, 15, 30, 60, 120)
+# After RETRY_WAITS run out, transient errors keep retrying every ~RETRY_CAP_SEC
+# until the task deadline's reserve is reached.
+RETRY_CAP_SEC = float(os.environ.get("RETRY_CAP_SEC", "180"))
 # How endpoints word an error saying the conversation no longer fits (xAI's:
 # "maximum prompt length is N but the request contains M tokens"). OpenAI's
 # error for too many tools ("'tools': array too long") does not match.
@@ -1102,7 +1106,10 @@ class Agent:
         failure = exc
       wait = next(waits, None)
       if wait is None:
-        raise failure
+        # Transient failures (rate limits, 5xx, dropped streams) are worth
+        # waiting out: a task has hours, and giving up scores 0. Keep retrying
+        # with a capped, jittered backoff until the time check below stops us.
+        wait = RETRY_CAP_SEC * random.uniform(0.6, 1.0)
       left = self.session.time_left()
       if left is not None and left - wait < reserve:
         await self.session.log(

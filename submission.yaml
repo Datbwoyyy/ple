@@ -13,7 +13,7 @@
 # limitations under the License.
 
 name: ple-harness
-model_api: google-cloud/gemini-4-argon
+model_api: google-cloud/gemini-4-carbon
 install: >-
   uv venv --python 3.12 /opt/harness/venv
   && uv pip install --python /opt/harness/venv/bin/python -r {src}/requirements.txt
