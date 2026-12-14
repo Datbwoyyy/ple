@@ -56,6 +56,12 @@ def patched_context(src: pathlib.Path) -> pathlib.Path:
   return ctx
 
 
+def cleanup(ctx: pathlib.Path) -> None:
+  """Removes the temporary context and the build cache (it fills small disks)."""
+  shutil.rmtree(ctx.parent, ignore_errors=True)
+  subprocess.run(["docker", "builder", "prune", "-af"], capture_output=True)
+
+
 def exists(tag: str) -> bool:
   return subprocess.run(["docker", "image", "inspect", tag], capture_output=True).returncode == 0
 
@@ -76,7 +82,11 @@ def builder():
   if exists(tag):
     print(f"ok (cached) {tag}")
     return True
-  return build(patched_context(kbuild.BUILDER_DIR), tag, env)
+  ctx = patched_context(kbuild.BUILDER_DIR)
+  try:
+    return build(ctx, tag, env)
+  finally:
+    cleanup(ctx)
 
 
 def task(task_dir: pathlib.Path) -> bool:
@@ -85,7 +95,11 @@ def task(task_dir: pathlib.Path) -> bool:
   if exists(tag):
     print(f"ok (cached) {tag}")
     return True
-  return build(patched_context(env_dir), tag)
+  ctx = patched_context(env_dir)
+  try:
+    return build(ctx, tag)
+  finally:
+    cleanup(ctx)
 
 
 def main():
